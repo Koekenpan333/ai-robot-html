@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#000000">
+<title>Robot</title>
+<style>
+html,body{margin:0;height:100%;background:#000;overflow:hidden;color:#8DEBFF;font-family:sans-serif;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
+#stage{position:absolute;left:0;top:0;right:0;bottom:0;display:flex;align-items:center;justify-content:center;transition:transform .45s ease}
+#stage.up{transform:translateY(-17vh) scale(.58)}
+.eye{width:30vmin;height:40vmin;margin:0 6vmin;transition:transform .35s ease-out;will-change:transform}
+.lid{width:100%;height:100%;background:#8DEBFF;border-radius:32%;box-shadow:0 0 5vmin 1vmin rgba(141,235,255,.4);transition:transform .09s linear;will-change:transform}
+#bar{position:absolute;top:2vmin;right:2vmin;display:flex}
+.btn{width:11vmin;height:11vmin;min-width:44px;min-height:44px;margin-left:2vmin;border:2px solid #8DEBFF;border-radius:50%;background:#000;opacity:.4;padding:0;display:flex;align-items:center;justify-content:center}
+.btn svg{width:55%;height:55%;fill:none;stroke:#8DEBFF;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.btn.on{background:#8DEBFF;opacity:.95}.btn.on svg{stroke:#000}
+#toast{position:absolute;left:4vmin;right:4vmin;bottom:2vmin;text-align:center;font-size:15px;opacity:0;transition:opacity .4s}
+#chat{position:absolute;left:0;right:0;bottom:0;height:48%;background:#00090c;border-top:1px solid #1d4a55;transform:translateY(101%);transition:transform .35s ease;display:flex;flex-direction:column}
+#chat.open{transform:translateY(0)}
+#log{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:10px 14px;-webkit-user-select:text;user-select:text}
+.m{margin:6px 0;font-size:17px;line-height:1.35}.m.u{text-align:right;opacity:.7}.m.e{color:#fff;opacity:.75;font-size:14px}
+#row{display:flex;padding:8px;border-top:1px solid #12333b}
+#inp{flex:1;font-size:16px;padding:10px 14px;background:#000;color:#8DEBFF;border:1px solid #1d4a55;border-radius:22px;outline:none;-webkit-user-select:text;user-select:text}
+#go{margin-left:8px;padding:0 18px;font-size:16px;color:#8DEBFF;background:#000;border:1px solid #8DEBFF;border-radius:22px}
+#set{max-height:80vh;overflow-y:auto;-webkit-overflow-scrolling:touch;position:absolute;top:16vmin;right:2vmin;width:300px;max-width:90vw;box-sizing:border-box;padding:14px;background:#00090c;border:1px solid #1d4a55;border-radius:14px;display:none;font-size:16px}
+#set.open{display:block}#set label{display:flex;justify-content:space-between;align-items:center;margin:10px 0}
+#set button{font-size:15px;color:#8DEBFF;background:#000;border:1px solid #8DEBFF;border-radius:18px;padding:8px 14px;margin:4px 6px 4px 0}
+#set input[type=range]{width:55%}#st{font-size:14px;opacity:.8;margin-top:8px}
+.fld{margin:8px 0;font-size:14px}.fld input{display:block;width:100%;box-sizing:border-box;margin-top:4px;font-size:15px;padding:8px;background:#000;color:#8DEBFF;border:1px solid #1d4a55;border-radius:8px;outline:none;-webkit-user-select:text;user-select:text}
+</style>
+</head>
+<body>
+<div id="stage"><div class="eye" id="eL"><div class="lid"></div></div><div class="eye" id="eR"><div class="lid"></div></div></div>
+<div id="bar">
+ <button class="btn" id="bMic" aria-label="Microfoon"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+ <button class="btn" id="bChat" aria-label="Chat"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></svg></button>
+ <button class="btn" id="bSet" aria-label="Instellingen"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/><circle cx="9" cy="7" r="2" fill="#000"/><circle cx="15" cy="12" r="2" fill="#000"/><circle cx="8" cy="17" r="2" fill="#000"/></svg></button>
+</div>
+<div id="set">
+ <div class="fld">API-sleutel<input type="password" id="iKey" autocomplete="off"></div>
+ <div class="fld">API-adres (relay)<input type="text" id="iUrl" autocomplete="off" autocapitalize="off"></div>
+ <div class="fld">Model<input type="text" id="iModel" autocomplete="off" autocapitalize="off"></div>
+ <button id="bSave">Opslaan</button>
+ <label>Stem aan <input type="checkbox" id="cVoice" checked></label>
+ <label>Snelheid <input type="range" id="rRate" min="0.6" max="1.6" step="0.1" value="1"></label>
+ <button id="bStop">Stop praten</button><button id="bClear">Wis gesprek</button><button id="bTest">Test verbinding</button>
+ <div id="st">Verbinding: niet getest</div>
+</div>
+<div id="chat"><div id="log"></div><div id="row"><input id="inp" type="text" placeholder="Typ een bericht..." autocomplete="off"><button id="go">Stuur</button></div></div>
+<div id="toast"></div>
+<script>
+/* Standaardwaarden. De sleutel, het adres en het model stel je in via Instellingen (opgeslagen in deze browser). */
+var DEF_URL = "https://api.z.ai/api/paas/v4/chat/completions";
+var DEF_MODEL = "glm-4.7-flash";
+var API_KEY = "", API_URL = DEF_URL, MODEL = DEF_MODEL;
+(function () {
+  var SYSTEM = "Je bent Robbie, een klein, vriendelijk en nieuwsgierig robotje dat in een oude tablet woont. " +
+    "Je praat Nederlands (tenzij de gebruiker een andere taal vraagt), informeel en warm, met een speelse noot. " +
+    "Houd antwoorden kort: 1 tot 3 zinnen, geschikt om hardop voor te lezen. Geen markdown, geen lijstjes, geen emoji. " +
+    "Begin ELK antwoord met precies een emotietag tussen blokhaken, een van: [blij] [verrast] [slaperig] [verdrietig] [nieuwsgierig] [neutraal].";
+  var EMO = {
+    neutraal: { sx: 1, sy: 1, rot: 0 }, blij: { sx: 1.03, sy: 0.78, rot: 0 },
+    verrast: { sx: 1.15, sy: 1.18, rot: 0 }, slaperig: { sx: 1, sy: 0.45, rot: 0 },
+    verdrietig: { sx: 0.96, sy: 0.9, rot: -9 }, nieuwsgierig: { sx: 1.05, sy: 1.05, rot: 0 }
+  };
+  var $ = function (id) { return document.getElementById(id); };
+  var eL = $("eL"), eR = $("eR"), lL = eL.firstChild, lR = eR.firstChild;
+  var S = { x: 0, y: 0, open: 1, emo: "neutraal", listen: false, speak: false, busy: false, wob: 0 };
+  var hist = [], cfg = { voice: true, rate: 1 };
+  try { var sv = JSON.parse(localStorage.getItem("robotcfg")); if (sv) { cfg.voice = sv.voice !== false; cfg.rate = sv.rate || 1; } } catch (e) {}
+  $("cVoice").checked = cfg.voice; $("rRate").value = cfg.rate;
+  function save() { try { localStorage.setItem("robotcfg", JSON.stringify(cfg)); } catch (e) {} }
+  function rnd(a, b) { return a + Math.random() * (b - a); }
+
+  /* ---------- ogen ---------- */
+  function render() {
+    var m = EMO[S.emo] || EMO.neutraal, g = S.listen ? 1.06 : 1, w = 1 - S.wob * 0.07;
+    var sx = m.sx * g * w, sy = m.sy * g * w;
+    var t = "translate(" + S.x + "vmin," + (S.y - (S.listen ? 2 : 0)) + "vmin) ";
+    eL.style.transform = t + "rotate(" + m.rot + "deg) scale(" + sx + "," + sy + ")";
+    eR.style.transform = t + "rotate(" + (-m.rot) + "deg) scale(" + sx + "," + sy + ")";
+    var o = "scaleY(" + S.open + ")"; lL.style.transform = o; lR.style.transform = o;
+  }
+  function blink() {
+    S.open = 0.07; render();
+    setTimeout(function () { S.open = 1; render(); }, 130);
+    if (Math.random() < 0.2) setTimeout(function () { S.open = 0.07; render(); setTimeout(function () { S.open = 1; render(); }, 120); }, 330);
+    setTimeout(blink, rnd(2200, 6500));
+  }
+  function idle() {
+    if (!S.busy && !S.listen) {
+      var r = Math.random();
+      if (r < 0.55) { S.x = rnd(-7, 7); S.y = rnd(-1, 1); }
+      else if (r < 0.75) { S.x = rnd(-3, 3); S.y = rnd(2, 4); }
+      else if (r < 0.9) { S.x = rnd(-3, 3); S.y = rnd(-4, -2); }
+      else { S.x = 0; S.y = 0; }
+      render();
+    }
+    setTimeout(idle, rnd(1300, 4000));
+  }
+  var wobT = null;
+  function wobble(on) {
+    if (on && !wobT) wobT = setInterval(function () { S.wob = S.speak ? Math.random() : (Math.sin(Date.now() / 450) + 1) / 2; render(); }, 170);
+    if (!on && wobT && !S.speak && !S.listen) { clearInterval(wobT); wobT = null; S.wob = 0; render(); }
+  }
+  var emoT = null;
+  function emote(name, hold) {
+    S.emo = EMO[name] ? name : "neutraal"; render(); clearTimeout(emoT);
+    if (S.emo !== "neutraal") emoT = setTimeout(function () { S.emo = "neutraal"; render(); }, hold || 5000);
+  }
+
+  /* ---------- meldingen en chat ---------- */
+  var toastT;
+  function toast(t) { var e = $("toast"); e.textContent = t; e.style.opacity = 1; clearTimeout(toastT); toastT = setTimeout(function () { e.style.opacity = 0; }, 5000); }
+  function add(cls, text) {
+    var d = document.createElement("div"); d.className = "m " + cls; d.textContent = text;
+    var l = $("log"); l.appendChild(d); while (l.childNodes.length > 60) l.removeChild(l.firstChild); l.scrollTop = l.scrollHeight;
+  }
+  function status(t) { $("st").textContent = "Verbinding: " + t; }
+
+  /* ---------- API ---------- */
+  function call(msgs, maxTok, cb, tries) {
+    if (!API_KEY) { cb("Er is nog geen API-sleutel ingesteld. Open Instellingen en vul de sleutel in."); status("geen sleutel"); return; }
+    var x = new XMLHttpRequest(); x.open("POST", API_URL, true); x.timeout = 45000;
+    x.setRequestHeader("Content-Type", "application/json"); x.setRequestHeader("Authorization", "Bearer " + API_KEY);
+    x.onload = function () {
+      var j = null; try { j = JSON.parse(x.responseText); } catch (e) {}
+      var em = j && j.error ? (j.error.message || "") : "", ec = j && j.error ? String(j.error.code || "") : "";
+      if (x.status === 200 && j && j.choices && j.choices[0]) { status("verbonden (" + MODEL + ")"); cb(null, j.choices[0].message.content || ""); return; }
+      var busy = ec === "1305" || /overload|too many|rate limit/i.test(em), n = tries || 0;
+      if (busy && n < 2) {
+        toast("Server druk, ik probeer het opnieuw...");
+        setTimeout(function () { call(msgs, maxTok, cb, n + 1); }, 2500 * (n + 1));
+        return;
+      }
+      var m;
+      if (x.status === 401 || x.status === 403) m = "De API-sleutel is ongeldig of heeft geen toegang.";
+      else if (ec === "1113" || /balance|quota|insufficient/i.test(em)) m = "Het quotum is op of er is geen saldo voor " + MODEL + ". Ik schakel niet automatisch over naar een betaald model.";
+      else if (busy || x.status === 429) m = "De Z.ai-server is nu overbelast of heeft een snelheidslimiet bereikt (vaak bij het gratis model). Ik schakel niet over naar een ander model. Wacht even en probeer het opnieuw.";
+      else if (x.status === 404 || (x.status === 400 && /model/i.test(em))) m = "Het model " + MODEL + " is niet beschikbaar voor deze sleutel.";
+      else m = "De server gaf een fout (" + x.status + ").";
+      status("fout " + x.status); cb(m + (em ? " [" + em + "]" : ""));
+    };
+    x.onerror = function () {
+      status("geblokkeerd/offline");
+      var cors = "De server is bereikbaar, maar de browser blokkeert het verzoek (CORS): api.z.ai staat verzoeken vanaf deze pagina niet toe. Zet bij Instellingen onder API-adres het adres van een https-relay die CORS-headers toevoegt.";
+      var net = "De server is niet bereikbaar vanaf deze tablet: geen internet, een verkeerde datum/tijd op de tablet, of een certificaat dat deze oude Android-versie niet vertrouwt (TLS).";
+      if (!window.fetch) { cb(net + " (of CORS)"); return; }
+      fetch(API_URL, { mode: "no-cors" }).then(function () { cb(cors); }, function () { cb(net); });
+    };
+    x.ontimeout = function () { status("time-out"); cb("De server reageerde te langzaam. Probeer het zo nog eens."); };
+    x.send(JSON.stringify({ model: MODEL, messages: msgs, temperature: 0.8, max_tokens: maxTok, stream: false, thinking: { type: "disabled" } }));
+  }
+  function send(text) {
+    text = (text || "").replace(/^\s+|\s+$/g, ""); if (!text || S.busy) return;
+    stopSpeak(); add("u", text); hist.push({ role: "user", content: text }); if (hist.length > 16) hist = hist.slice(-16);
+    S.busy = true; S.x = -5; S.y = -3; emote("nieuwsgierig", 30000);
+    call([{ role: "system", content: SYSTEM }].concat(hist), 400, function (err, out) {
+      S.busy = false;
+      if (err) { hist.pop(); add("e", err); toast(err); emote("verdrietig", 4000); return; }
+      var mm = /^\s*\[([a-zA-Z]+)\]\s*/.exec(out), emo = "neutraal";
+      if (mm) { emo = mm[1].toLowerCase(); out = out.slice(mm[0].length); }
+      out = out.replace(/^\s+|\s+$/g, ""); if (!out) out = "...";
+      hist.push({ role: "assistant", content: out }); add("a", out); emote(emo, 7000); speak(out);
+    });
+  }
+
+  /* ---------- spraak uit ---------- */
+  var ss = window.speechSynthesis, voice = null, q = [];
+  function pickVoice() {
+    if (!ss) return; var v = ss.getVoices() || [], i, b = null;
+    for (i = 0; i < v.length; i++) { var l = (v[i].lang || "").replace("_", "-").toLowerCase(); if (l === "nl-nl") { b = v[i]; break; } if (!b && l.indexOf("nl") === 0) b = v[i]; }
+    voice = b;
+  }
+  if (ss) { pickVoice(); if (ss.addEventListener) ss.addEventListener("voiceschanged", pickVoice); }
+  function next() {
+    if (!q.length) { S.speak = false; wobble(false); return; }
+    var u = new SpeechSynthesisUtterance(q.shift()); u.lang = "nl-NL"; if (voice) u.voice = voice; u.rate = cfg.rate;
+    u.onend = next; u.onerror = next; ss.speak(u);
+  }
+  function speak(t) {
+    if (!cfg.voice || !ss) return;
+    t = t.replace(/[*_#`~]/g, "").replace(/[\u2600-\u27BF]|[\uD800-\uDBFF][\uDC00-\uDFFF]/g, "");
+    q = t.match(/[^.!?\n]+[.!?]*/g) || [t]; S.speak = true; wobble(true); ss.cancel(); next();
+  }
+  function stopSpeak() { q = []; if (ss) ss.cancel(); S.speak = false; wobble(false); }
+
+  /* ---------- spraak in ---------- */
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition, rec = null;
+  function setListen(on) { S.listen = on; $("bMic").className = "btn" + (on ? " on" : ""); if (on) { S.x = 0; S.y = 0; wobble(true); } else wobble(false); render(); }
+  function mic() {
+    if (S.speak) { stopSpeak(); return; }
+    if (!SR) { toast("Spraakherkenning wordt door deze browser niet ondersteund. Gebruik Chrome, of typ in de chat."); return; }
+    if (rec) { rec.stop(); return; }
+    rec = new SR(); rec.lang = "nl-NL"; rec.continuous = false; rec.interimResults = false; rec.maxAlternatives = 1;
+    var got = false;
+    rec.onstart = function () { setListen(true); };
+    rec.onresult = function (e) { got = true; send(e.results[0][0].transcript); };
+    rec.onerror = function (e) {
+      var m = { "not-allowed": "Microfoon geweigerd. Sta de microfoon toe (vereist https:// of localhost).", "service-not-allowed": "Spraakherkenning is niet toegestaan. Gebruik https://.", "no-speech": "Ik hoorde niets. Probeer het nog eens.", "network": "Spraakherkenning heeft internet nodig (Google-dienst).", "audio-capture": "Geen microfoon gevonden." }[e.error];
+      if (m) toast(m);
+    };
+    rec.onend = function () { rec = null; setListen(false); };
+    try { rec.start(); } catch (e) { rec = null; toast("Kon de microfoon niet starten."); }
+  }
+
+  /* ---------- knoppen ---------- */
+  $("bMic").onclick = mic;
+  $("bChat").onclick = function () { var o = $("chat").className !== "open"; $("chat").className = o ? "open" : ""; $("stage").className = o ? "up" : ""; if (o) $("set").className = ""; };
+  $("bSet").onclick = function () { $("set").className = $("set").className === "open" ? "" : "open"; };
+  $("go").onclick = function () { var i = $("inp"); var t = i.value; i.value = ""; send(t); };
+  $("inp").onkeydown = function (e) { if (e.keyCode === 13) $("go").onclick(); };
+  $("cVoice").onchange = function () { cfg.voice = this.checked; if (!cfg.voice) stopSpeak(); save(); };
+  $("rRate").onchange = function () { cfg.rate = parseFloat(this.value); save(); };
+  $("bStop").onclick = stopSpeak;
+  $("bClear").onclick = function () { hist = []; $("log").innerHTML = ""; stopSpeak(); toast("Gesprek gewist."); };
+  $("bTest").onclick = function () {
+    status("testen...");
+    call([{ role: "user", content: "Zeg kort hallo." }], 20, function (err) { if (err) toast(err); else toast("Verbinding werkt."); });
+  };
+  $("stage").onclick = function () { if (S.speak) stopSpeak(); };
+  document.addEventListener("touchend", function fs() {
+    var d = document.documentElement, f = d.requestFullscreen || d.webkitRequestFullscreen;
+    try { if (f) f.call(d); } catch (e) {}
+    document.removeEventListener("touchend", fs);
+  });
+
+  try { var ca = JSON.parse(localStorage.getItem("robotapi")); if (ca) { API_KEY = ca.key || ""; API_URL = ca.url || DEF_URL; MODEL = ca.model || DEF_MODEL; } } catch (e) {}
+  $("iKey").value = API_KEY; $("iUrl").value = API_URL; $("iModel").value = MODEL;
+  function trim(v) { return (v || "").replace(/^\s+|\s+$/g, ""); }
+  $("bSave").onclick = function () {
+    API_KEY = trim($("iKey").value); API_URL = trim($("iUrl").value) || DEF_URL; MODEL = trim($("iModel").value) || DEF_MODEL;
+    $("iUrl").value = API_URL; $("iModel").value = MODEL;
+    try { localStorage.setItem("robotapi", JSON.stringify({ key: API_KEY, url: API_URL, model: MODEL })); } catch (e) { toast("Opslaan in de browser is niet gelukt."); return; }
+    status("opgeslagen, nog niet getest"); toast("Opgeslagen. Tik op Test verbinding.");
+  };
+  if (!API_KEY) { $("set").className = "open"; toast("Vul eerst je API-sleutel in bij Instellingen."); }
+  render(); setTimeout(blink, 1800); setTimeout(idle, 2500);
+  add("e", "Tik op de microfoon om te praten, of typ hier.");
+})();
+</script>
+</body>
+</html>
