@@ -7,14 +7,11 @@
 <title>Robot</title>
 <style>
 html,body{margin:0;height:100%;background:#000;overflow:hidden;color:#8DEBFF;font-family:sans-serif;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
-#stage{position:absolute;left:0;top:0;right:0;bottom:0;display:flex;align-items:center;justify-content:center;transition:transform .45s ease}
+#stage{pointer-events:none;position:absolute;left:0;top:0;right:0;bottom:0;display:flex;align-items:center;justify-content:center;transition:transform .45s ease}
 #stage.up{transform:translateY(-17vh) scale(.58)}
 .eye{width:30vmin;height:40vmin;margin:0 6vmin;transition:transform .35s ease-out;will-change:transform}
 .lid{width:100%;height:100%;background:#8DEBFF;border-radius:32%;box-shadow:0 0 5vmin 1vmin rgba(141,235,255,.4);transition:transform .09s linear;will-change:transform}
-#bar{position:absolute;top:2vmin;right:2vmin;display:flex}
-.btn{width:11vmin;height:11vmin;min-width:44px;min-height:44px;margin-left:2vmin;border:2px solid #8DEBFF;border-radius:50%;background:#000;opacity:.4;padding:0;display:flex;align-items:center;justify-content:center}
-.btn svg{width:55%;height:55%;fill:none;stroke:#8DEBFF;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-.btn.on{background:#8DEBFF;opacity:.95}.btn.on svg{stroke:#000}
+#pad{position:absolute;left:0;top:0;right:0;bottom:0;touch-action:none;-webkit-touch-callout:none}
 #toast{position:absolute;left:4vmin;right:4vmin;bottom:2vmin;text-align:center;font-size:15px;opacity:0;transition:opacity .4s}
 #chat{position:absolute;left:0;right:0;bottom:0;height:48%;background:#00090c;border-top:1px solid #1d4a55;transform:translateY(101%);transition:transform .35s ease;display:flex;flex-direction:column}
 #chat.open{transform:translateY(0)}
@@ -32,11 +29,7 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;color:#8DEBFF;fon
 </head>
 <body>
 <div id="stage"><div class="eye" id="eL"><div class="lid"></div></div><div class="eye" id="eR"><div class="lid"></div></div></div>
-<div id="bar">
- <button class="btn" id="bMic" aria-label="Microfoon"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
- <button class="btn" id="bChat" aria-label="Chat"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></svg></button>
- <button class="btn" id="bSet" aria-label="Instellingen"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/><circle cx="9" cy="7" r="2" fill="#000"/><circle cx="15" cy="12" r="2" fill="#000"/><circle cx="8" cy="17" r="2" fill="#000"/></svg></button>
-</div>
+<div id="pad"></div>
 <div id="set">
  <div class="fld">API-sleutel<input type="password" id="iKey" autocomplete="off"></div>
  <div class="fld">API-adres (relay)<input type="text" id="iUrl" autocomplete="off" autocapitalize="off"></div>
@@ -44,7 +37,7 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;color:#8DEBFF;fon
  <button id="bSave">Opslaan</button>
  <label>Stem aan <input type="checkbox" id="cVoice" checked></label>
  <label>Snelheid <input type="range" id="rRate" min="0.6" max="1.6" step="0.1" value="1"></label>
- <button id="bStop">Stop praten</button><button id="bClear">Wis gesprek</button><button id="bTest">Test verbinding</button>
+ <button id="bStop">Stop praten</button><button id="bClear">Wis gesprek</button><button id="bTest">Test verbinding</button><button id="bChat">Chat</button><button id="bClose">Sluiten</button>
  <div id="st">Verbinding: niet getest</div>
 </div>
 <div id="chat"><div id="log"></div><div id="row"><input id="inp" type="text" placeholder="Typ een bericht..." autocomplete="off"><button id="go">Stuur</button></div></div>
@@ -186,29 +179,52 @@ var API_KEY = "", API_URL = DEF_URL, MODEL = DEF_MODEL;
   }
   function stopSpeak() { q = []; if (ss) ss.cancel(); S.speak = false; wobble(false); }
 
-  /* ---------- spraak in ---------- */
-  var SR = window.SpeechRecognition || window.webkitSpeechRecognition, rec = null;
-  function setListen(on) { S.listen = on; $("bMic").className = "btn" + (on ? " on" : ""); if (on) { S.x = 0; S.y = 0; wobble(true); } else wobble(false); render(); }
-  function mic() {
-    if (S.speak) { stopSpeak(); return; }
+  /* ---------- spraak in (ingedrukt houden) ---------- */
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition, rec = null, heard = "";
+  function setListen(on) { S.listen = on; if (on) { S.x = 0; S.y = 0; wobble(true); } else wobble(false); render(); }
+  function startRec() {
     if (!SR) { toast("Spraakherkenning wordt door deze browser niet ondersteund. Gebruik Chrome, of typ in de chat."); return; }
-    if (rec) { rec.stop(); return; }
-    rec = new SR(); rec.lang = "nl-NL"; rec.continuous = false; rec.interimResults = false; rec.maxAlternatives = 1;
-    var got = false;
+    if (rec) return; heard = "";
+    rec = new SR(); rec.lang = "nl-NL"; rec.continuous = false; rec.interimResults = true; rec.maxAlternatives = 1;
     rec.onstart = function () { setListen(true); };
-    rec.onresult = function (e) { got = true; send(e.results[0][0].transcript); };
+    rec.onresult = function (e) { var t = ""; for (var i = 0; i < e.results.length; i++) t += e.results[i][0].transcript; heard = t; };
     rec.onerror = function (e) {
-      var m = { "not-allowed": "Microfoon geweigerd. Sta de microfoon toe (vereist https:// of localhost).", "service-not-allowed": "Spraakherkenning is niet toegestaan. Gebruik https://.", "no-speech": "Ik hoorde niets. Probeer het nog eens.", "network": "Spraakherkenning heeft internet nodig (Google-dienst).", "audio-capture": "Geen microfoon gevonden." }[e.error];
+      var m = { "not-allowed": "Microfoon geweigerd. Sta de microfoon toe (vereist https://).", "service-not-allowed": "Spraakherkenning is niet toegestaan. Gebruik https://.", "no-speech": "Ik hoorde niets. Houd het scherm ingedrukt en praat.", "network": "Spraakherkenning heeft internet nodig (Google-dienst).", "audio-capture": "Geen microfoon gevonden." }[e.error];
       if (m) toast(m);
     };
-    rec.onend = function () { rec = null; setListen(false); };
+    rec.onend = function () { rec = null; setListen(false); var t = trim(heard); heard = ""; if (t) send(t); };
     try { rec.start(); } catch (e) { rec = null; toast("Kon de microfoon niet starten."); }
   }
+  function stopRec() { if (rec) { try { rec.stop(); } catch (e) {} } }
+
+  /* ---------- aanraking: ingedrukt houden = praten, 3x tikken = instellingen ---------- */
+  var pressT = null, pressing = false, holding = false, taps = [];
+  function toggleSet() { $("set").className = $("set").className === "open" ? "" : "open"; }
+  function tap() {
+    var n = Date.now(); taps.push(n); while (taps.length && n - taps[0] > 1000) taps.shift();
+    if (taps.length >= 3) { taps = []; toggleSet(); }
+  }
+  function pressStart() {
+    if (pressing) return; pressing = true;
+    if (S.speak) stopSpeak();
+    pressT = setTimeout(function () { pressT = null; holding = true; startRec(); }, 320);
+  }
+  function pressEnd() {
+    if (!pressing) return; pressing = false;
+    if (pressT) { clearTimeout(pressT); pressT = null; tap(); return; }
+    if (holding) { holding = false; stopRec(); }
+  }
+  var pad = $("pad");
+  pad.addEventListener("touchstart", function (e) { e.preventDefault(); if (e.touches.length > 1) return; pressStart(); }, { passive: false });
+  pad.addEventListener("touchend", function (e) { e.preventDefault(); pressEnd(); }, { passive: false });
+  pad.addEventListener("touchcancel", function () { pressEnd(); }, false);
+  pad.addEventListener("mousedown", function () { pressStart(); }, false);
+  document.addEventListener("mouseup", function () { pressEnd(); }, false);
+  document.addEventListener("contextmenu", function (e) { e.preventDefault(); }, false);
 
   /* ---------- knoppen ---------- */
-  $("bMic").onclick = mic;
-  $("bChat").onclick = function () { var o = $("chat").className !== "open"; $("chat").className = o ? "open" : ""; $("stage").className = o ? "up" : ""; if (o) $("set").className = ""; };
-  $("bSet").onclick = function () { $("set").className = $("set").className === "open" ? "" : "open"; };
+  $("bChat").onclick = function () { var o = $("chat").className !== "open"; $("chat").className = o ? "open" : ""; $("stage").className = o ? "up" : ""; $("set").className = ""; };
+  $("bClose").onclick = function () { $("set").className = ""; };
   $("go").onclick = function () { var i = $("inp"); var t = i.value; i.value = ""; send(t); };
   $("inp").onkeydown = function (e) { if (e.keyCode === 13) $("go").onclick(); };
   $("cVoice").onchange = function () { cfg.voice = this.checked; if (!cfg.voice) stopSpeak(); save(); };
@@ -219,7 +235,6 @@ var API_KEY = "", API_URL = DEF_URL, MODEL = DEF_MODEL;
     status("testen...");
     call([{ role: "user", content: "Zeg kort hallo." }], 20, function (err) { if (err) toast(err); else toast("Verbinding werkt."); });
   };
-  $("stage").onclick = function () { if (S.speak) stopSpeak(); };
   document.addEventListener("touchend", function fs() {
     var d = document.documentElement, f = d.requestFullscreen || d.webkitRequestFullscreen;
     try { if (f) f.call(d); } catch (e) {}
@@ -235,9 +250,9 @@ var API_KEY = "", API_URL = DEF_URL, MODEL = DEF_MODEL;
     try { localStorage.setItem("robotapi", JSON.stringify({ key: API_KEY, url: API_URL, model: MODEL })); } catch (e) { toast("Opslaan in de browser is niet gelukt."); return; }
     status("opgeslagen, nog niet getest"); toast("Opgeslagen. Tik op Test verbinding.");
   };
-  if (!API_KEY) { $("set").className = "open"; toast("Vul eerst je API-sleutel in bij Instellingen."); }
+  if (!API_KEY) { $("set").className = "open"; toast("Vul eerst je API-sleutel in bij Instellingen."); } else toast("Houd het scherm ingedrukt om te praten. Tik 3x voor instellingen.");
   render(); setTimeout(blink, 1800); setTimeout(idle, 2500);
-  add("e", "Tik op de microfoon om te praten, of typ hier.");
+  add("e", "Houd het scherm ingedrukt om te praten, of typ hier.");
 })();
 </script>
 </body>
